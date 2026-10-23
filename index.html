@@ -133,7 +133,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 18px 16px 40px; }
 /* ── Tabla ────────────────────────────────────────────────── */
 .table-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .table-scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; min-width: 860px; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; min-width: 1120px; font-size: 12px; }
 thead th {
   background: var(--bg2); padding: 9px 12px;
   font-size: 10px; font-weight: 500; color: var(--txt2);
@@ -153,6 +153,10 @@ td { padding: 9px 12px; vertical-align: middle; }
 .cell-area { font-size: 11px; max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-resp { font-size: 12px; white-space: nowrap; }
 .clip-icon { font-size: 11px; opacity: .65; flex-shrink: 0; }
+.cell-sit  { min-width: 260px; max-width: 380px; font-size: 12px; line-height: 1.45; color: var(--txt); }
+.cell-sit .sit-txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cell-sit .sit-match { margin-top: 3px; font-size: 10.5px; color: var(--txt2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.cell-sit .sit-match b { font-weight: 500; color: var(--txt3); text-transform: uppercase; letter-spacing: .04em; font-size: 9.5px; }
 
 mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; }
 
@@ -315,7 +319,7 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
       <option>Baja</option>
     </select>
     <div class="sep"></div>
-    <input type="text" id="fBuscar" placeholder="Buscar ID, responsable o situación…" oninput="render()">
+    <input type="text" id="fBuscar" placeholder="Buscar palabras: ID, área, responsable, motivo, causa…" title="Busca todas las palabras, en cualquier orden y sin importar tildes" oninput="render()">
   </div>
 
   <!-- Tabla -->
@@ -331,6 +335,7 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
           <thead>
             <tr>
               <th onclick="sortBy('id')">ID</th>
+              <th onclick="sortBy('situacion')">Situación</th>
               <th onclick="sortBy('area')">Área</th>
               <th onclick="sortBy('responsable')">Responsable</th>
               <th onclick="sortBy('tipo')">Tipo</th>
@@ -396,7 +401,8 @@ const fmtFecha = s => { const d = parseISO(s); if (!d) return '—'; return d.to
 function calcEstado(r) {
   if (r.estado === 'Cerrada') return 'Cerrada';
   const v = parseISO(r.vencCalc);
-  if (v) {
+  // Sin fecha de compromiso, la fórmula de la planilla devuelve 08/01/1900: no es un vencimiento real.
+  if (v && v.getFullYear() >= 2000) {
     const diffDias = Math.round((v - hoy()) / 86400000);
     if (diffDias < 0) return 'Vencida';
     if (diffDias <= DIAS_POR_VENCER) return 'Por vencer';
@@ -418,14 +424,55 @@ function escapeHtml(str) {
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
 }
+// Búsqueda: todas las palabras, en cualquier orden, sin distinguir tildes ni mayúsculas.
+const CAMPOS_BUSQUEDA = [
+  ['id','ID'], ['situacion','Situación'], ['area','Área'], ['tipo','Tipo'],
+  ['responsable','Responsable'], ['respAccion','Responsable de la acción'],
+  ['comentarios','Comentarios'], ['accionInm','Acción inmediata'], ['causa','Causa raíz'],
+  ['accionDef','Acción definitiva'], ['validacion','Validación SGC'], ['observ','Observaciones'],
+];
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const terminos = t => norm(t).split(/\s+/).filter(Boolean);
+function coincide(r, palabras) {
+  const todo = CAMPOS_BUSQUEDA.map(([k]) => norm(r[k])).join(' ');
+  return palabras.every(p => todo.includes(p));
+}
+// Campo no visible en la tabla donde aparece la búsqueda (para mostrar por qué coincidió).
+function coincidenciaOculta(r, palabras) {
+  const visibles = ['id','situacion','area','tipo','responsable'];
+  const vis = visibles.map(k => norm(r[k])).join(' ');
+  const faltan = palabras.filter(p => !vis.includes(p));
+  if (!faltan.length) return null;
+  for (const [k, etiqueta] of CAMPOS_BUSQUEDA) {
+    if (visibles.includes(k)) continue;
+    const v = norm(r[k]);
+    const p = faltan.find(x => v.includes(x));
+    if (!p) continue;
+    const txt = String(r[k]);
+    const i = v.indexOf(p), ini = Math.max(0, i - 15);
+    return { etiqueta, frag: (ini > 0 ? '…' : '') + txt.slice(ini, i + p.length + 80) };
+  }
+  return null;
+}
 function highlight(str, term) {
-  const safe = escapeHtml(str);
-  if (!term) return safe;
-  const t = term.trim();
-  if (!t) return safe;
-  const escTerm = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('(' + escTerm + ')', 'ig');
-  return safe.replace(re, '<mark>$1</mark>');
+  const orig = String(str ?? '');
+  const palabras = terminos(term);
+  if (!palabras.length) return escapeHtml(orig);
+  // Normaliza carácter por carácter para conservar las posiciones del texto original.
+  const chars = [...orig];
+  const n = chars.map(c => { const x = norm(c); return x.length === 1 ? x : c.toLowerCase(); }).join('');
+  const marca = new Array(chars.length).fill(false);
+  for (const p of palabras) {
+    let i = n.indexOf(p);
+    while (i !== -1) { for (let j = i; j < i + p.length; j++) marca[j] = true; i = n.indexOf(p, i + p.length); }
+  }
+  let out = '', abierto = false;
+  chars.forEach((c, i) => {
+    if (marca[i] && !abierto) { out += '<mark>'; abierto = true; }
+    if (!marca[i] && abierto) { out += '</mark>'; abierto = false; }
+    out += escapeHtml(c);
+  });
+  return out + (abierto ? '</mark>' : '');
 }
 
 // ── Modo oscuro ─────────────────────────────────────────────
@@ -537,14 +584,14 @@ function filtrados() {
   const fT = document.getElementById('fTipo').value;
   const fE = document.getElementById('fEstado').value;
   const fP = document.getElementById('fPrio').value;
-  const fB = document.getElementById('fBuscar').value.toLowerCase();
+  const palabras = terminos(document.getElementById('fBuscar').value);
   return DATOS.filter(r => {
     const est = calcEstado(r);
     return (!fA || r.area === fA)
         && (!fT || r.tipo === fT)
         && (!fE || est === fE)
         && (!fP || r.prioridad === fP)
-        && (!fB || r.id.toLowerCase().includes(fB) || (r.responsable||'').toLowerCase().includes(fB) || (r.situacion||'').toLowerCase().includes(fB));
+        && (!palabras.length || coincide(r, palabras));
   });
 }
 
@@ -552,7 +599,7 @@ function filtrados() {
 function sortBy(col) {
   if (sortCol === col) sortDir *= -1; else { sortCol = col; sortDir = 1; }
   document.querySelectorAll('thead th').forEach(th => th.className = '');
-  const cols = ['id','area','responsable','tipo','estado','prioridad','compromiso','diasAbierto'];
+  const cols = ['id','situacion','area','responsable','tipo','estado','prioridad','compromiso','diasAbierto'];
   const idx = cols.indexOf(col);
   if (idx >= 0) document.querySelectorAll('thead th')[idx].className = sortDir === 1 ? 's-asc' : 's-desc';
   render();
@@ -623,7 +670,11 @@ function render() {
     const clip  = r.adjunto ? '<span class="clip-icon" title="Tiene archivo adjunto">📎</span>' : '';
     return `<tr onclick="abrirModal(${i})">
       <td class="cell-id">${highlight(r.id, term)}${clip}</td>
-      <td class="cell-area" title="${escapeHtml(r.area)}">${escapeHtml(r.area)}</td>
+      <td class="cell-sit" title="${escapeHtml(r.situacion)}">
+        <div class="sit-txt">${r.situacion ? highlight(r.situacion, term) : '<span style="color:var(--txt3)">—</span>'}</div>
+        ${(() => { const m = coincidenciaOculta(r, terminos(term)); return m ? `<div class="sit-match"><b>${m.etiqueta}:</b> ${highlight(m.frag, term)}</div>` : ''; })()}
+      </td>
+      <td class="cell-area" title="${escapeHtml(r.area)}">${highlight(r.area, term)}</td>
       <td class="cell-resp">${highlight((r.responsable||'').split(' ').slice(0,2).join(' '), term)}</td>
       <td style="font-size:11px;color:var(--txt2);white-space:nowrap">${escapeHtml(r.tipo||'—')}</td>
       <td><span class="badge" style="background:${c.bg};color:${c.txt}">${est}</span></td>
@@ -816,12 +867,12 @@ function abrirModal(i) {
   const est = calcEstado(r);
   const c   = EST[est] || defEst;
   document.getElementById('m-id').textContent = r.id;
-  const fila = (k, v) => v ? `<div class="modal-row"><span class="modal-k">${k}</span><span class="modal-v">${v}</span></div>` : '';
+  const fila = (k, v) => (v || v === 0) ? `<div class="modal-row"><span class="modal-k">${k}</span><span class="modal-v">${escapeHtml(v)}</span></div>` : '';
   const sec  = t => `<div class="modal-sec">${t}</div>`;
   const situacionBlock = r.situacion
     ? `<div style="background:var(--bg2);border-left:3px solid ${c.bar};border-radius:0 6px 6px 0;padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--txt);line-height:1.6">
         <div style="font-size:10px;font-weight:500;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px">¿Qué ocurrió?</div>
-        ${r.situacion}
+        ${escapeHtml(r.situacion)}
        </div>`
     : '';
   document.getElementById('m-body').innerHTML =
@@ -831,7 +882,7 @@ function abrirModal(i) {
     fila('Tipo', r.tipo) +
     fila('Prioridad', r.prioridad) +
     fila(calcDias(r).label, calcDias(r).dias) +
-    (r.comentarios ? `<div class="modal-row"><span class="modal-k">Comentarios adicionales</span><span class="modal-v" style="color:var(--txt2);font-style:italic">${r.comentarios}</span></div>` : '') +
+    (r.comentarios ? `<div class="modal-row"><span class="modal-k">Comentarios adicionales</span><span class="modal-v" style="color:var(--txt2);font-style:italic">${escapeHtml(r.comentarios)}</span></div>` : '') +
     sec('Acción correctiva') +
     fila('Responsable', r.respAccion || r.responsable) +
     fila('Acción inmediata', r.accionInm) +
@@ -844,14 +895,14 @@ function abrirModal(i) {
     fila('Fecha venc. calculada', fmtFecha(r.vencCalc)) +
     fila('Fecha de cierre', fmtFecha(r.fechaCierre)) +
     (r.evidencia && r.evidencia.startsWith('http')
-      ? `<div class="modal-row"><span class="modal-k">Evidencia</span><span class="modal-v"><a href="${r.evidencia}" target="_blank" rel="noopener">Abrir carpeta en Drive ↗</a></span></div>`
+      ? `<div class="modal-row"><span class="modal-k">Evidencia</span><span class="modal-v"><a href="${escapeHtml(r.evidencia)}" target="_blank" rel="noopener">Abrir carpeta en Drive ↗</a></span></div>`
       : r.evidencia
-        ? `<div class="modal-row"><span class="modal-k">Evidencia</span><span class="modal-v" style="color:var(--txt2)">${r.evidencia}</span></div>`
+        ? `<div class="modal-row"><span class="modal-k">Evidencia</span><span class="modal-v" style="color:var(--txt2)">${escapeHtml(r.evidencia)}</span></div>`
         : '') +
     (r.adjunto && r.adjunto.startsWith('http')
-      ? `<div class="modal-row"><span class="modal-k">Adjunto (Forms)</span><span class="modal-v"><a href="${r.adjunto}" target="_blank" rel="noopener">Ver archivo adjunto ↗</a></span></div>`
+      ? `<div class="modal-row"><span class="modal-k">Adjunto (Forms)</span><span class="modal-v"><a href="${escapeHtml(r.adjunto)}" target="_blank" rel="noopener">Ver archivo adjunto ↗</a></span></div>`
       : r.adjunto
-        ? `<div class="modal-row"><span class="modal-k">Adjunto (Forms)</span><span class="modal-v" style="color:var(--txt2)">${r.adjunto}</span></div>`
+        ? `<div class="modal-row"><span class="modal-k">Adjunto (Forms)</span><span class="modal-v" style="color:var(--txt2)">${escapeHtml(r.adjunto)}</span></div>`
         : '') +
     fila('Validación SGC', r.validacion) +
     fila('Observaciones', r.observ);
