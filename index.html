@@ -133,7 +133,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 18px 16px 40px; }
 /* ── Tabla ────────────────────────────────────────────────── */
 .table-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .table-scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; min-width: 1120px; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; min-width: 1210px; font-size: 12px; }
 thead th {
   background: var(--bg2); padding: 9px 12px;
   font-size: 10px; font-weight: 500; color: var(--txt2);
@@ -199,10 +199,20 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
   header { padding: 0 12px; }
   main { padding: 12px 10px 32px; }
   .charts { grid-template-columns: 1fr; }
+  .sis-cards { grid-template-columns: 1fr; }
   .chart-wrap { height: 180px; }
   .chart-card.full { grid-column: 1 / -1; }
 }
 .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+/* Tarjetas por sistema (Calidad / Ambiente) */
+.sis-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
+.sis-card { background: var(--bg); border: 0.5px solid var(--border); border-left: 4px solid var(--sis); border-radius: var(--radius-lg); padding: 12px 16px; }
+.sis-head { font-size: 11px; font-weight: 600; color: var(--sis); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+.sis-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sis-n { font-size: 22px; font-weight: 500; line-height: 1.1; }
+.sis-l { font-size: 10.5px; color: var(--txt2); margin-top: 2px; }
+.sis-nota { font-size: 10px; color: var(--txt3); margin-top: 8px; }
+.chart-nota { font-size: 10px; color: var(--txt3); margin-top: 6px; }
 .chart-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .chart-card.full { grid-column: 1 / -1; }
 .chart-title { font-size: 10px; font-weight: 500; color: var(--txt3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }
@@ -261,6 +271,9 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
     <div class="stat"></div><div class="stat"></div><div class="stat"></div><div class="stat"></div><div class="stat"></div>
   </div>
 
+  <!-- Por sistema -->
+  <div class="sis-cards" id="sis-cards"></div>
+
   <!-- Carga por responsable -->
   <div class="workload-card" id="workload-card">
     <div class="workload-title">Carga por responsable (abiertos)</div>
@@ -282,8 +295,27 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
       <div class="chart-wrap"><canvas id="chartArea"></canvas></div>
     </div>
     <div class="chart-card full">
-      <div class="chart-title">Tendencia mensual — creados vs. cerrados (últimos 6 meses)</div>
+      <div class="chart-title">Tendencia mensual — creados por sistema y cerrados (últimos 12 meses)</div>
       <div class="chart-wrap tall"><canvas id="chartTrend"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">NC por mes vs. meta (≤ 2)</div>
+      <div class="chart-wrap"><canvas id="chartNCMes"></canvas></div>
+      <div class="chart-nota">Objetivo R-6.2-01: cantidad de no conformidades.</div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Cierre en tiempo vs. meta (≥ 90 %)</div>
+      <div class="chart-wrap"><canvas id="chartATiempo"></canvas></div>
+      <div class="chart-nota">Cerrados hasta su vencimiento / hallazgos que vencían en el mes.</div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Derrames por mes</div>
+      <div class="chart-wrap"><canvas id="chartDerrames"></canvas></div>
+      <div class="chart-nota">Hallazgos que mencionan «derrame». Objetivo ambiental: aceite hidráulico de autobombas.</div>
+    </div>
+    <div class="chart-card full">
+      <div class="chart-title">Abiertos por antigüedad</div>
+      <div class="chart-wrap"><canvas id="chartAntiguedad"></canvas></div>
     </div>
   </div>
 
@@ -298,6 +330,15 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
       <option>No conformidad</option>
       <option>Observación</option>
       <option>Oportunidad de mejora</option>
+    </select>
+    <div class="sep"></div>
+    <label>Sistema</label>
+    <select id="fSistema" onchange="render()" title="Calidad y Ambiente incluyen los hallazgos de ambos sistemas">
+      <option value="">Todos</option>
+      <option>Calidad</option>
+      <option>Ambiente</option>
+      <option>Ambos</option>
+      <option value="-">Sin definir</option>
     </select>
     <div class="sep"></div>
     <label>Estado</label>
@@ -339,6 +380,7 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
               <th onclick="sortBy('area')">Área</th>
               <th onclick="sortBy('responsable')">Responsable</th>
               <th onclick="sortBy('tipo')">Tipo</th>
+              <th onclick="sortBy('sistema')">Sistema</th>
               <th onclick="sortBy('estado')">Estado</th>
               <th onclick="sortBy('prioridad')">Prioridad</th>
               <th onclick="sortBy('compromiso')" style="text-align:center">Compromiso</th>
@@ -426,11 +468,27 @@ function escapeHtml(str) {
 }
 // Búsqueda: todas las palabras, en cualquier orden, sin distinguir tildes ni mayúsculas.
 const CAMPOS_BUSQUEDA = [
-  ['id','ID'], ['situacion','Situación'], ['area','Área'], ['tipo','Tipo'],
+  ['id','ID'], ['situacion','Situación'], ['area','Área'], ['tipo','Tipo'], ['sistema','Sistema'],
   ['responsable','Responsable'], ['respAccion','Responsable de la acción'],
   ['comentarios','Comentarios'], ['accionInm','Acción inmediata'], ['causa','Causa raíz'],
   ['accionDef','Acción definitiva'], ['validacion','Validación SGC'], ['observ','Observaciones'],
 ];
+// «Sistema afectado» del formulario: Calidad / Ambiente / Ambos. Vacío en los hallazgos anteriores.
+const sistemaDe = r => (r.sistema || '').trim();
+function coincideSistema(r, f) {
+  const s = norm(sistemaDe(r));
+  if (!f) return true;
+  if (f === '-') return !s;
+  if (f === 'Ambos') return s === 'ambos';
+  return s === norm(f) || s === 'ambos';
+}
+const SIS_COLOR = { calidad: '#185FA5', ambiente: '#3B6D11', ambos: '#6B3FA0' };
+function badgeSistema(r) {
+  const s = sistemaDe(r);
+  if (!s) return '<span style="font-size:11px;color:var(--txt3)">—</span>';
+  const c = SIS_COLOR[norm(s)] || 'var(--txt2)';
+  return `<span class="badge" style="background:transparent;border:1px solid ${c};color:${c}">${escapeHtml(s)}</span>`;
+}
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const terminos = t => norm(t).split(/\s+/).filter(Boolean);
 function coincide(r, palabras) {
@@ -439,7 +497,7 @@ function coincide(r, palabras) {
 }
 // Campo no visible en la tabla donde aparece la búsqueda (para mostrar por qué coincidió).
 function coincidenciaOculta(r, palabras) {
-  const visibles = ['id','situacion','area','tipo','responsable'];
+  const visibles = ['id','situacion','area','tipo','sistema','responsable'];
   const vis = visibles.map(k => norm(r[k])).join(' ');
   const faltan = palabras.filter(p => !vis.includes(p));
   if (!faltan.length) return null;
@@ -494,13 +552,13 @@ function toggleTheme() {
 function exportCSV() {
   const data = window._data || [];
   if (!data.length) { alert('No hay datos para exportar con los filtros actuales.'); return; }
-  const headers = ['ID','Área','Responsable','Tipo','Estado','Prioridad','Fecha compromiso','Fecha venc. calculada','Días','Situación'];
+  const headers = ['ID','Área','Responsable','Tipo','Sistema','Estado','Prioridad','Fecha compromiso','Fecha venc. calculada','Días','Situación'];
   const csvEscape = v => {
     const s = String(v ?? '');
     return /[",\n;]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
   };
   const rows = data.map(r => [
-    r.id, r.area, (r.respAccion || r.responsable || ''), r.tipo, calcEstado(r), r.prioridad,
+    r.id, r.area, (r.respAccion || r.responsable || ''), r.tipo, sistemaDe(r), calcEstado(r), r.prioridad,
     fmtFecha(r.compromiso), fmtFecha(r.vencCalc), calcDias(r).dias, (r.situacion || '').replace(/\r?\n/g,' ')
   ]);
   const lines = [headers, ...rows].map(row => row.map(csvEscape).join(','));
@@ -523,6 +581,7 @@ function exportPDF() {
   const meta = [];
   const fA = document.getElementById('fArea').value;   if (fA) meta.push('Área: ' + fA);
   const fT = document.getElementById('fTipo').value;   if (fT) meta.push('Tipo: ' + fT);
+  const fS = document.getElementById('fSistema'); if (fS.value) meta.push('Sistema: ' + fS.options[fS.selectedIndex].text);
   const fE = document.getElementById('fEstado').value; if (fE) meta.push('Estado: ' + fE);
   const fP = document.getElementById('fPrio').value;   if (fP) meta.push('Prioridad: ' + fP);
   const fB = document.getElementById('fBuscar').value; if (fB) meta.push('Búsqueda: "' + fB + '"');
@@ -582,6 +641,7 @@ function mostrarError(msg) {
 function filtrados() {
   const fA = document.getElementById('fArea').value;
   const fT = document.getElementById('fTipo').value;
+  const fS = document.getElementById('fSistema').value;
   const fE = document.getElementById('fEstado').value;
   const fP = document.getElementById('fPrio').value;
   const palabras = terminos(document.getElementById('fBuscar').value);
@@ -589,6 +649,7 @@ function filtrados() {
     const est = calcEstado(r);
     return (!fA || r.area === fA)
         && (!fT || r.tipo === fT)
+        && coincideSistema(r, fS)
         && (!fE || est === fE)
         && (!fP || r.prioridad === fP)
         && (!palabras.length || coincide(r, palabras));
@@ -599,7 +660,7 @@ function filtrados() {
 function sortBy(col) {
   if (sortCol === col) sortDir *= -1; else { sortCol = col; sortDir = 1; }
   document.querySelectorAll('thead th').forEach(th => th.className = '');
-  const cols = ['id','situacion','area','responsable','tipo','estado','prioridad','compromiso','diasAbierto'];
+  const cols = ['id','situacion','area','responsable','tipo','sistema','estado','prioridad','compromiso','diasAbierto'];
   const idx = cols.indexOf(col);
   if (idx >= 0) document.querySelectorAll('thead th')[idx].className = sortDir === 1 ? 's-asc' : 's-desc';
   render();
@@ -656,6 +717,7 @@ function render() {
   ].map(s => `<div class="stat"><div class="stat-n" style="color:${s.c}">${s.n}</div><div class="stat-l">${s.l}</div></div>`).join('');
 
   renderWorkload(data);
+  renderSistemas(data);
 
   const maxDias = Math.max(...data.map(r => calcDias(r).dias), 1);
   document.getElementById('empty').style.display = data.length ? 'none' : 'block';
@@ -677,6 +739,7 @@ function render() {
       <td class="cell-area" title="${escapeHtml(r.area)}">${highlight(r.area, term)}</td>
       <td class="cell-resp">${highlight((r.responsable||'').split(' ').slice(0,2).join(' '), term)}</td>
       <td style="font-size:11px;color:var(--txt2);white-space:nowrap">${escapeHtml(r.tipo||'—')}</td>
+      <td style="white-space:nowrap">${badgeSistema(r)}</td>
       <td><span class="badge" style="background:${c.bg};color:${c.txt}">${est}</span></td>
       <td><span class="dot" style="background:${pColor}"></span><span style="font-size:11px">${r.prioridad||'—'}</span></td>
       <td style="text-align:center;font-size:11px">${fmtFecha(r.compromiso)}</td>
@@ -699,26 +762,81 @@ function render() {
   renderCharts(data);
 }
 
+// ── Indicadores por sistema y contra meta ─────────────────────
+const SIS_CALIDAD = '#185FA5', SIS_AMBIENTE = '#3B6D11', SIS_AMBOS = '#6B3FA0', SIS_SIN = '#888780';
+const META_NC_MES = 2, META_A_TIEMPO = 90;
+// Vencimiento real: la fórmula de la planilla devuelve 08/01/1900 cuando no hay fecha de compromiso.
+const vencDe = r => { const v = parseISO(r.vencCalc) || parseISO(r.compromiso); return v && v.getFullYear() >= 2000 ? v : null; };
+const esAbierto = r => !['Cerrada', 'Sin Acción'].includes(calcEstado(r));
+// Sin sistema cargado cuenta como Calidad (criterio de la carga inicial de los hallazgos anteriores).
+const sisNorm = r => norm(sistemaDe(r)) || 'calidad';
+const enSistema = (r, s) => { const x = sisNorm(r); return x === s || x === 'ambos'; };
+const mismoMes = (d, m) => d && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
+function ultimosMeses(n) {
+  const now = new Date(), out = [];
+  for (let i = n - 1; i >= 0; i--) out.push(new Date(now.getFullYear(), now.getMonth() - i, 1));
+  return out;
+}
+const etiquetaMes = d => d.toLocaleDateString('es-AR', { month: 'short', year: '2-digit' });
+// % de cierre en tiempo de los hallazgos con vencimiento ya cumplido (en el conjunto dado).
+function pctATiempo(lista) {
+  const conVenc = lista.filter(r => { const v = vencDe(r); return v && v <= hoy(); });
+  if (!conVenc.length) return null;
+  const ok = conVenc.filter(r => { const c = parseISO(r.fechaCierre); return r.estado === 'Cerrada' && c && c <= vencDe(r); });
+  return Math.round(ok.length / conVenc.length * 100);
+}
+
+function renderSistemas(data) {
+  const desde = ultimosMeses(12)[0];
+  const tarjeta = (nombre, clave, color) => {
+    const lista = data.filter(r => enSistema(r, clave));
+    const abiertos = lista.filter(esAbierto).length;
+    const vencidos = lista.filter(r => calcEstado(r) === 'Vencida').length;
+    const pct = pctATiempo(lista.filter(r => { const v = vencDe(r); return v && v >= desde; }));
+    const colPct = pct === null ? 'var(--txt3)' : pct >= META_A_TIEMPO ? 'var(--c-cerrada-txt)' : 'var(--c-vencida-txt)';
+    return `<div class="sis-card" style="--sis:${color}">
+      <div class="sis-head">${nombre} · ${lista.length} hallazgo${lista.length !== 1 ? 's' : ''}</div>
+      <div class="sis-row">
+        <div><div class="sis-n">${abiertos}</div><div class="sis-l">Pendientes (sin cerrar)</div></div>
+        <div><div class="sis-n" style="color:var(--c-vencida-txt)">${vencidos}</div><div class="sis-l">Vencidos</div></div>
+        <div><div class="sis-n" style="color:${colPct}">${pct === null ? '—' : pct + ' %'}</div><div class="sis-l">Cierre en tiempo (12 meses) · meta ≥ ${META_A_TIEMPO} %</div></div>
+      </div>
+    </div>`;
+  };
+  const sinDefinir = data.filter(r => !sistemaDe(r)).length;
+  document.getElementById('sis-cards').innerHTML =
+    tarjeta('Calidad', 'calidad', SIS_CALIDAD) + tarjeta('Ambiente', 'ambiente', SIS_AMBIENTE) +
+    (sinDefinir ? `<div class="sis-nota" style="grid-column:1/-1">${sinDefinir} hallazgo${sinDefinir !== 1 ? 's' : ''} sin sistema cargado se cuentan como Calidad. «Ambos» se cuenta en los dos sistemas.</div>`
+                : `<div class="sis-nota" style="grid-column:1/-1">«Ambos» se cuenta en los dos sistemas.</div>`);
+}
+
+function dibujarMixto(id, labels, datasets, txtColor, gridColor, opt = {}) {
+  if (_charts[id]) { _charts[id].destroy(); }
+  const ctx = document.getElementById(id).getContext('2d');
+  _charts[id] = new Chart(ctx, {
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { color: txtColor, font: { size: 11 }, boxWidth: 10, padding: 8 } },
+        tooltip: { mode: 'index', intersect: false, callbacks: opt.sufijo ? { label: c => ` ${c.dataset.label}: ${c.raw ?? '—'}${opt.sufijo}` } : {} }
+      },
+      scales: {
+        x: { stacked: !!opt.apilado, ticks: { color: txtColor, font: { size: 10 } }, grid: { display: false }, border: { display: false } },
+        y: { stacked: !!opt.apilado, beginAtZero: true, max: opt.max,
+             ticks: { color: txtColor, font: { size: 10 }, precision: 0, callback: v => v + (opt.sufijo || '') },
+             grid: { color: gridColor }, border: { display: false } }
+      }
+    }
+  });
+}
+const lineaMeta = (valor, n, label, color) => ({ type: 'line', label, data: new Array(n).fill(valor), borderColor: color,
+  borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, fill: false, order: 0 });
+
 // ── Gráficos ──────────────────────────────────────────────────
 let _charts = {};
 
-function buildTrend(data) {
-  const now = new Date();
-  const months = [];
-  for (let i = 5; i >= 0; i--) {
-    months.push(new Date(now.getFullYear(), now.getMonth() - i, 1));
-  }
-  const labels = months.map(d => d.toLocaleDateString('es-AR', { month: 'short', year: '2-digit' }));
-  const creados = months.map(m => data.filter(r => {
-    const d = parseISO(r.marcaTemporal);
-    return d && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
-  }).length);
-  const cerrados = months.map(m => data.filter(r => {
-    const d = parseISO(r.fechaCierre);
-    return d && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
-  }).length);
-  return { labels, creados, cerrados };
-}
 
 function renderCharts(data) {
   if (!data.length) { document.getElementById('charts').style.display = 'none'; return; }
@@ -751,11 +869,53 @@ function renderCharts(data) {
 
   dibujarBarras('chartArea', areaLabels, areaVals, areaColors, txtColor, gridColor);
 
-  // ── 4. Tendencia mensual ──────────────────────────────────
-  const trend = buildTrend(data);
-  dibujarLineas('chartTrend', trend.labels, [
-    { label: 'Creados',  data: trend.creados,  borderColor: '#378ADD', backgroundColor: 'rgba(55,138,221,0.15)', tension: 0.3, fill: true, pointRadius: 3 },
-    { label: 'Cerrados', data: trend.cerrados, borderColor: '#639922', backgroundColor: 'rgba(99,153,34,0.15)',  tension: 0.3, fill: true, pointRadius: 3 }
+  // ── 4. Tendencia mensual: creados por sistema (barras apiladas) y cerrados (línea) ──
+  const meses = ultimosMeses(12);
+  const labels = meses.map(etiquetaMes);
+  const creadosSis = clave => meses.map(m => data.filter(r => mismoMes(parseISO(r.marcaTemporal), m)
+    && (clave === 'sin' ? !sistemaDe(r) : norm(sistemaDe(r)) === clave)).length);
+  const barra = (label, d, color) => ({ type: 'bar', label, data: d, backgroundColor: color + 'cc', borderColor: color, borderWidth: 1, borderRadius: 3, stack: 'creados', order: 2 });
+  const sets = [barra('Calidad', creadosSis('calidad'), SIS_CALIDAD), barra('Ambiente', creadosSis('ambiente'), SIS_AMBIENTE),
+                barra('Ambos', creadosSis('ambos'), SIS_AMBOS)];
+  const sinSis = creadosSis('sin');
+  if (sinSis.some(x => x)) sets.push(barra('Sin sistema cargado', sinSis, SIS_SIN));
+  sets.push({ type: 'line', label: 'Cerrados', data: meses.map(m => data.filter(r => mismoMes(parseISO(r.fechaCierre), m)).length),
+              borderColor: '#639922', backgroundColor: '#639922', tension: 0.3, pointRadius: 3, fill: false, order: 1, stack: 'cerrados' });
+  dibujarMixto('chartTrend', labels, sets, txtColor, gridColor, { apilado: true });
+
+  // ── 5. NC por mes contra la meta ──────────────────────────
+  const ncMes = meses.map(m => data.filter(r => String(r.id || '').startsWith('NC-') && mismoMes(parseISO(r.marcaTemporal), m)).length);
+  dibujarMixto('chartNCMes', labels, [
+    { type: 'bar', label: 'NC registradas', data: ncMes, borderRadius: 3, order: 1,
+      backgroundColor: ncMes.map(v => v > META_NC_MES ? '#E24B4Acc' : '#639922cc') },
+    lineaMeta(META_NC_MES, meses.length, 'Meta ≤ ' + META_NC_MES, txtColor)
+  ], txtColor, gridColor);
+
+  // ── 6. Cierre en tiempo contra la meta ────────────────────
+  const aTiempo = meses.map(m => pctATiempo(data.filter(r => mismoMes(vencDe(r), m))));
+  dibujarMixto('chartATiempo', labels, [
+    { type: 'line', label: 'Cierre en tiempo', data: aTiempo, borderColor: '#378ADD', backgroundColor: '#378ADD',
+      tension: 0.3, pointRadius: 3, spanGaps: true, order: 1 },
+    lineaMeta(META_A_TIEMPO, meses.length, 'Meta ≥ ' + META_A_TIEMPO + ' %', txtColor)
+  ], txtColor, gridColor, { max: 100, sufijo: ' %' });
+
+  // ── 7. Derrames por mes ───────────────────────────────────
+  const esDerrame = r => norm(r.situacion).includes('derram');
+  const esHidraulico = r => { const t = norm(r.situacion); return t.includes('hidraul') || t.includes('bomba'); };
+  const derr = f => meses.map(m => data.filter(r => esDerrame(r) && f(r) && mismoMes(parseISO(r.marcaTemporal), m)).length);
+  dibujarMixto('chartDerrames', labels, [
+    { type: 'bar', label: 'Aceite hidráulico / bombas', data: derr(esHidraulico), backgroundColor: '#D85A30cc', borderRadius: 3 },
+    { type: 'bar', label: 'Otros derrames', data: derr(r => !esHidraulico(r)), backgroundColor: '#EF9F27cc', borderRadius: 3 }
+  ], txtColor, gridColor, { apilado: true });
+
+  // ── 8. Abiertos por antigüedad, por sistema ───────────────
+  const tramos = [['0 a 30 días', 0, 30], ['31 a 60 días', 31, 60], ['61 a 90 días', 61, 90], ['Más de 90 días', 91, Infinity]];
+  const abiertos = data.filter(esAbierto);
+  const porTramo = clave => tramos.map(([, a, b]) => abiertos.filter(r => {
+    const d = Math.round(r.diasAbierto); return d >= a && d <= b && enSistema(r, clave); }).length);
+  dibujarMixto('chartAntiguedad', tramos.map(t => t[0]), [
+    { type: 'bar', label: 'Calidad', data: porTramo('calidad'), backgroundColor: SIS_CALIDAD + 'cc', borderRadius: 3 },
+    { type: 'bar', label: 'Ambiente', data: porTramo('ambiente'), backgroundColor: SIS_AMBIENTE + 'cc', borderRadius: 3 }
   ], txtColor, gridColor);
 }
 
@@ -880,6 +1040,7 @@ function abrirModal(i) {
     sec('Detección') +
     fila('Área', r.area) +
     fila('Tipo', r.tipo) +
+    fila('Sistema afectado', sistemaDe(r) || 'Sin definir') +
     fila('Prioridad', r.prioridad) +
     fila(calcDias(r).label, calcDias(r).dias) +
     (r.comentarios ? `<div class="modal-row"><span class="modal-k">Comentarios adicionales</span><span class="modal-v" style="color:var(--txt2);font-style:italic">${escapeHtml(r.comentarios)}</span></div>` : '') +
