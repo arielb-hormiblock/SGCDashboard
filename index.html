@@ -133,9 +133,9 @@ main { max-width: 1280px; margin: 0 auto; padding: 18px 16px 40px; }
 /* ── Tabla ────────────────────────────────────────────────── */
 .table-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .table-scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; min-width: 1210px; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; min-width: 960px; font-size: 12px; }
 thead th {
-  background: var(--bg2); padding: 9px 12px;
+  background: var(--bg2); padding: 9px 9px;
   font-size: 10px; font-weight: 500; color: var(--txt2);
   text-align: left; border-bottom: 0.5px solid var(--border);
   white-space: nowrap; cursor: pointer; user-select: none;
@@ -147,13 +147,13 @@ thead th.s-desc::after { content: ' ↓'; }
 tbody tr { border-bottom: 0.5px solid var(--border); cursor: pointer; transition: background .1s; }
 tbody tr:last-child { border-bottom: none; }
 tbody tr:hover { background: var(--bg2); }
-td { padding: 9px 12px; vertical-align: middle; }
+td { padding: 9px 9px; vertical-align: middle; }
 
 .cell-id   { font-size: 11px; font-weight: 500; color: var(--txt2); white-space: nowrap; display: flex; align-items: center; gap: 5px; }
-.cell-area { font-size: 11px; max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-area { font-size: 11px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-resp { font-size: 12px; white-space: nowrap; }
 .clip-icon { font-size: 11px; opacity: .65; flex-shrink: 0; }
-.cell-sit  { min-width: 260px; max-width: 380px; font-size: 12px; line-height: 1.45; color: var(--txt); }
+.cell-sit  { min-width: 170px; max-width: 320px; font-size: 12px; line-height: 1.45; color: var(--txt); }
 .cell-sit .sit-txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cell-sit .sit-match { margin-top: 3px; font-size: 10.5px; color: var(--txt2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .cell-sit .sit-match b { font-weight: 500; color: var(--txt3); text-transform: uppercase; letter-spacing: .04em; font-size: 9.5px; }
@@ -385,7 +385,7 @@ mark { background: #FFE699; color: inherit; border-radius: 2px; padding: 0 1px; 
               <th onclick="sortBy('prioridad')">Prioridad</th>
               <th onclick="sortBy('compromiso')" style="text-align:center">Compromiso</th>
               <th onclick="sortBy('diasAbierto')" style="text-align:center">Días</th>
-              <th>Avance estimado</th>
+              <th>Avance</th>
             </tr>
           </thead>
           <tbody id="tbody"></tbody>
@@ -426,6 +426,8 @@ const defEst = { bg:'#F1EFE8', txt:'#5F5E5A', bar:'#888780' };
 const PRIO   = { 'Alta':'#E24B4A', 'Media':'#EF9F27', 'Baja':'#639922' };
 
 const DIAS_POR_VENCER = 5;
+// En la tabla el tipo va abreviado (el nombre completo queda en el tooltip y en el detalle).
+const TIPO_CORTO = { 'No conformidad': 'NC', 'Observación': 'OB', 'Oportunidad de mejora': 'OM', 'Oportunidad de Mejora': 'OM' };
 
 // ── Helpers ───────────────────────────────────────────────────
 function calcDias(r) {
@@ -738,7 +740,7 @@ function render() {
       </td>
       <td class="cell-area" title="${escapeHtml(r.area)}">${highlight(r.area, term)}</td>
       <td class="cell-resp">${highlight((r.responsable||'').split(' ').slice(0,2).join(' '), term)}</td>
-      <td style="font-size:11px;color:var(--txt2);white-space:nowrap">${escapeHtml(r.tipo||'—')}</td>
+      <td style="font-size:11px;color:var(--txt2);white-space:nowrap" title="${escapeHtml(r.tipo||'')}">${escapeHtml(TIPO_CORTO[r.tipo] || r.tipo || '—')}</td>
       <td style="white-space:nowrap">${badgeSistema(r)}</td>
       <td><span class="badge" style="background:${c.bg};color:${c.txt}">${est}</span></td>
       <td><span class="dot" style="background:${pColor}"></span><span style="font-size:11px">${r.prioridad||'—'}</span></td>
@@ -750,7 +752,7 @@ function render() {
         </div>
       </td>
       <td>
-        <div class="bar-wrap" style="min-width:100px">
+        <div class="bar-wrap" style="min-width:70px">
           <div class="bar-fill" style="width:${pct}%;background:${c.bar}"></div>
           <span class="bar-lbl" style="color:${barTxt}">${pct}%</span>
         </div>
