@@ -468,6 +468,17 @@ function escapeHtml(str) {
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
 }
+// El Form guarda varios adjuntos en una sola celda, separados por coma: un link por archivo.
+function filaLinks(titulo, valor, textoUno, textoVarios) {
+  const txt = String(valor ?? '').trim();
+  if (!txt) return '';
+  const urls = [...new Set(txt.match(/https?:\/\/[^\s,;]+/g) || [])];
+  const contenido = urls.length
+    ? urls.map((u, i) =>
+        `<a href="${escapeHtml(u)}" target="_blank" rel="noopener" style="display:block;margin-bottom:4px">${urls.length > 1 ? `${textoVarios} ${i + 1}` : textoUno} ↗</a>`).join('')
+    : `<span style="color:var(--txt2)">${escapeHtml(txt)}</span>`;
+  return `<div class="modal-row"><span class="modal-k">${titulo}</span><span class="modal-v">${contenido}</span></div>`;
+}
 // Búsqueda: todas las palabras, en cualquier orden, sin distinguir tildes ni mayúsculas.
 const CAMPOS_BUSQUEDA = [
   ['id','ID'], ['situacion','Situación'], ['area','Área'], ['tipo','Tipo'], ['sistema','Sistema'],
@@ -1057,16 +1068,8 @@ function abrirModal(i) {
     fila('Fecha compromiso', fmtFecha(r.compromiso)) +
     fila('Fecha venc. calculada', fmtFecha(r.vencCalc)) +
     fila('Fecha de cierre', fmtFecha(r.fechaCierre)) +
-    (r.evidencia && r.evidencia.startsWith('http')
-      ? `<div class="modal-row"><span class="modal-k">Evidencia</span><span class="modal-v"><a href="${escapeHtml(r.evidencia)}" target="_blank" rel="noopener">Abrir carpeta en Drive ↗</a></span></div>`
-      : r.evidencia
-        ? `<div class="modal-row"><span class="modal-k">Evidencia</span><span class="modal-v" style="color:var(--txt2)">${escapeHtml(r.evidencia)}</span></div>`
-        : '') +
-    (r.adjunto && r.adjunto.startsWith('http')
-      ? `<div class="modal-row"><span class="modal-k">Adjunto (Forms)</span><span class="modal-v"><a href="${escapeHtml(r.adjunto)}" target="_blank" rel="noopener">Ver archivo adjunto ↗</a></span></div>`
-      : r.adjunto
-        ? `<div class="modal-row"><span class="modal-k">Adjunto (Forms)</span><span class="modal-v" style="color:var(--txt2)">${escapeHtml(r.adjunto)}</span></div>`
-        : '') +
+    filaLinks('Evidencia', r.evidencia, 'Abrir carpeta en Drive', 'Abrir evidencia') +
+    filaLinks('Adjunto (Forms)', r.adjunto, 'Ver archivo adjunto', 'Ver adjunto') +
     fila('Validación SGC', r.validacion) +
     fila('Observaciones', r.observ);
   document.getElementById('overlay').classList.add('open');
